@@ -232,6 +232,7 @@ pub static ACTIONS: &[Action] = &[
     a("unescape-php", "Unescape PHP", G::Escape, T(Line, |s| escape::unescape(s, Dialect::Php))),
     // JSON
     a("json-pretty", "Format JSON (Pretty-Print)", G::Json, T(Doc, transform::json_pretty)),
+    a("json-pretty-strict", "Format JSON (Strict)", G::Json, T(Doc, transform::json_pretty_strict)),
     a("json-minify", "Minify JSON", G::Json, T(Doc, transform::json_minify)),
     a("escape-json", "Escape JSON", G::Json, T(Line, ok!(escape::escape_json))),
     a("unescape-json", "Unescape JSON", G::Json, T(Line, escape::unescape_json)),

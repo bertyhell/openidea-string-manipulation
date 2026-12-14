@@ -223,7 +223,73 @@ pub fn json_minify(s: &str) -> R {
     serde_json::to_string(&parse_json(s)?).map_err(|e| e.to_string())
 }
 
+/// Whether `s` is one object or array, maybe broken or cut short, with
+/// nothing around it but whitespace, comments and a markdown fence. Repair
+/// alone would turn prose, CSV, TOML or one value per line into an array of
+/// strings.
+fn one_json_container(s: &str) -> bool {
+    let s = s.trim();
+    let s = match s.strip_prefix("```") {
+        Some(rest) => rest.split_once('\n').map_or("", |(_, body)| body.strip_suffix("```").unwrap_or(body)),
+        None => s,
+    };
+    let mut chars = s.chars().peekable();
+    let (mut depth, mut started, mut quote) = (0usize, false, None);
+    while let Some(c) = chars.next() {
+        if let Some(q) = quote {
+            if c == '\\' {
+                chars.next();
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '/' if chars.peek() == Some(&'/') => while chars.next_if(|&n| n != '\n').is_some() {},
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut prev = ' ';
+                for n in chars.by_ref() {
+                    if prev == '*' && n == '/' {
+                        break;
+                    }
+                    prev = n;
+                }
+            }
+            c if c.is_whitespace() => {}
+            _ if started && depth == 0 => return false,
+            '{' | '[' => (depth, started) = (depth + 1, true),
+            _ if !started => return false,
+            '}' | ']' => depth -= 1,
+            '"' | '\'' => quote = Some(c),
+            _ => {}
+        }
+    }
+    started
+}
+
+/// Valid JSON as it is; otherwise "almost JSON" repaired first: comments,
+/// trailing commas, single or missing quotes, Python and JavaScript
+/// keywords, a markdown fence, a truncated end. Anything else keeps the
+/// strict parser's error.
+fn parse_json_forgiving(s: &str) -> Result<serde_json::Value, String> {
+    let err = match parse_json(s) {
+        Ok(v) => return Ok(v),
+        Err(e) => e,
+    };
+    if !one_json_container(s) {
+        return Err(err);
+    }
+    jsonrepair_rs::jsonrepair(s).ok().and_then(|fixed| parse_json(&fixed).ok()).ok_or(err)
+}
+
 pub fn json_pretty(s: &str) -> R {
+    let v = parse_json_forgiving(s)?;
+    write_json(&v, "{\n  }")
+}
+
+/// Pretty-printed only if it is valid JSON already, without any repair.
+pub fn json_pretty_strict(s: &str) -> R {
     let v = parse_json(s)?;
     write_json(&v, "{\n  }")
 }
@@ -277,5 +343,65 @@ mod tests {
         assert_eq!(json_minify("{ \"b\" : [1, 2], \"a\": null }").unwrap(), "{\"b\":[1,2],\"a\":null}");
         assert_eq!(json_pretty("{\"a\":[1]}").unwrap(), "{\n  \"a\": [\n    1\n  ]\n}");
         assert!(json_minify("{").is_err());
+    }
+
+    #[test]
+    fn json_pretty_repairs_almost_json() {
+        let pretty = |s| json_pretty(s).unwrap();
+        assert_eq!(
+            pretty("{\n  // note\n  a: 'x', /* y */ \"b\": [1, 2,],\n}"),
+            "{\n  \"a\": \"x\",\n  \"b\": [\n    1,\n    2\n  ]\n}"
+        );
+        assert_eq!(
+            pretty("{\"t\": True, \"n\": None, \"u\": undefined}"),
+            "{\n  \"t\": true,\n  \"n\": null,\n  \"u\": null\n}"
+        );
+        assert_eq!(pretty("```json\n{\"a\": 1}\n```"), "{\n  \"a\": 1\n}");
+        assert_eq!(pretty("{\"a\": [1, 2"), "{\n  \"a\": [\n    1,\n    2\n  ]\n}");
+        // Numbers stay exact through a repair too.
+        assert_eq!(
+            pretty("{n: 18446744073709551617, d: 0.1000000000000000055511151231257827, e: 1e+400, z: 1.50,}"),
+            "{\n  \"n\": 18446744073709551617,\n  \"d\": 0.1000000000000000055511151231257827,\n  \"e\": 1e+400,\n  \"z\": 1.50\n}"
+        );
+        assert_eq!(
+            pretty("// cut short\n[{\"a\": \"x // y\", 'b': '}'"),
+            "[\n  {\n    \"a\": \"x // y\",\n    \"b\": \"}\"\n  }\n]"
+        );
+        // Text that is not one object or array keeps the strict parser's error.
+        let not_json = [
+            "hello world",
+            "hello\nworld",
+            "key=value",
+            "a, b, c",
+            "1,2,3",
+            "name: x\nage: 3",
+            "# Title\n\nSome text",
+            "fn main() {}",
+            "",
+            "1 2",
+            "Result: {\"a\": 1}",
+            "{\"a\": 1} trailing words",
+            "{\"a\": 1}\n{\"b\": 2}",
+            "[section]\nkey = \"v\"",
+            include_str!("../Cargo.toml"),
+            include_str!("../plugin.toml"),
+            include_str!("../README.md"),
+            include_str!("../.github/workflows/ci.yml"),
+            include_str!("lib.rs"),
+        ];
+        for text in not_json {
+            let err = json_pretty(text).unwrap_err();
+            assert!(err.starts_with("not valid JSON"), "{text:?}: {err}");
+        }
+        assert!(json_pretty(&"[".repeat(5000)).is_err());
+    }
+
+    #[test]
+    fn json_pretty_strict_repairs_nothing() {
+        assert_eq!(json_pretty_strict("{\"a\":[1]}").unwrap(), "{\n  \"a\": [\n    1\n  ]\n}");
+        for broken in ["{a: 1}", "{\"a\": 1,}", "{\"a\": 1} // c", "[1, 2", "```json\n{}\n```"] {
+            let err = json_pretty_strict(broken).unwrap_err();
+            assert!(err.starts_with("not valid JSON"), "{broken:?}: {err}");
+        }
     }
 }

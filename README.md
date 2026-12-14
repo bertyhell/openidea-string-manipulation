@@ -31,7 +31,7 @@ With a selection, an action works on the selected text. With only a caret:
 | Increment, Decrement, Create Sequence, Epoch → ISO | the number at the caret |
 | Quote/Unquote, Cycle Quotes | the identifier at the caret and its quotes |
 | Line actions (sort, filter, trim, align, Increment Duplicates, Create Border) | the whole document, or with several carets, the lines they are on |
-| Format, Minify and Sort JSON | the whole document |
+| Format (both), Minify and Sort JSON | the whole document |
 | Everything else (escaping, encoding, hashing…) | the caret's line, without its indentation |
 
 ## Actions
@@ -40,7 +40,7 @@ With a selection, an action works on the selected text. With only a caret:
 | --- | --- |
 | **Switch Case** | Switch Case (camelCase → snake_case → SCREAMING_SNAKE_CASE → kebab-case → PascalCase) · toggles between camelCase and SCREAMING_SNAKE_CASE, snake_case, kebab-case, dot.case, PascalCase, lower case words, First word capitalized, Capitalized Words · kebab-case ↔ snake_case · To camelCase, PascalCase, snake_case, SCREAMING_SNAKE_CASE, Capitalized_Snake_Case, kebab-case, dot.case, lower case words, Capitalized Words, First word capitalized · Capitalize · lower case · UPPER CASE · Invert Case · To Spring Boot Environment Variable |
 | **Escape/Unescape** | Java · JavaScript · C# · HTML · XML · SQL · PHP |
-| **JSON** | Format JSON (Pretty-Print) · Minify JSON · Escape JSON · Unescape JSON · Sort JSON Keys |
+| **JSON** | Format JSON (Pretty-Print) · Format JSON (Strict) · Minify JSON · Escape JSON · Unescape JSON · Sort JSON Keys |
 | **Unicode** | Diacritics to ASCII · Non-ASCII ↔ `\uXXXX` · NFC · NFD · NFKC · NFKD |
 | **Encode/Decode** | Base64 · Hex · URL (form and RFC 3986) · MD5, SHA-1, SHA-256, SHA-512, SHA3-256, SHA3-512 hex · ISO timestamp ↔ epoch milliseconds |
 | **Increment/Decrement** | Increment · Decrement · Duplicate and Increment/Decrement · Create Sequence · Increment Duplicates · Char ↔ Int |
@@ -48,6 +48,8 @@ With a selection, an action works on the selected text. With only a caret:
 | **Filter/Remove/Trim** | Grep… and Inverted Grep… (text, or `/regex/` and `/regex/i`) · Remove Duplicate Lines · Keep Only Duplicate Lines · Group and Count · Remove Empty / Consecutive Empty Lines · Join Lines · Trim (both ends, leading, trailing) · Collapse Whitespace · Remove All Spaces |
 | **Align** | Align Lines to Columns… (any separator, CSV and Markdown tables) · Align Carets/Selections · Align Left/Center/Right |
 | **Transform** | Swap Characters/Selections · Swap First and Last Word · Quote/Unquote · Cycle Quotes (`"` → `'` → `` ` ``) · Swap `"` and `'` · Straighten/Educate Quotes · Switch Path Separators · Transform Delimited List… · Create Border… |
+
+Format JSON also takes "almost JSON" and repairs it first: comments, trailing commas, single or missing quotes, `True`/`None`/`undefined`, a markdown code fence and a truncated end. Comments are dropped in the process. Anything that is not one object or array (prose, CSV, TOML, one JSON value per line, JSON with text around it) is left alone with an error. Format JSON (Strict) pretty-prints without any repair, so anything that is not valid JSON gets an error. Minify JSON and Sort JSON Keys are strict too.
 
 Actions whose names end in `…` ask for input first: a separator, a pattern or
 a choice. The plugin remembers your last answer and offers it next time.

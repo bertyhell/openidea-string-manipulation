@@ -191,6 +191,14 @@ fn transforms_a_list() {
 fn json_on_the_document() {
     assert_eq!(after("{\"b\": 1, \"a\": 2}", &[(0, 0, 0, 0)], "json-sort"), "{\"a\":2,\"b\":1}");
     assert_eq!(after("{\"a\": [1, 2]}", &[(0, 3, 0, 3)], "json-minify"), "{\"a\":[1,2]}");
+    assert_eq!(
+        after("{a: 'x', // note\n b: [1,],}", &[(0, 0, 0, 0)], "json-pretty"),
+        "{\n  \"a\": \"x\",\n  \"b\": [\n    1\n  ]\n}"
+    );
+    assert_eq!(after("{\"a\": [1]}", &[(0, 0, 0, 0)], "json-pretty-strict"), "{\n  \"a\": [\n    1\n  ]\n}");
+    let h = host("{a: 1}", &[(0, 0, 0, 0)]);
+    assert!(exec(&h, "json-pretty-strict").is_err());
+    assert_eq!(h.editor_text(), "{a: 1}");
 }
 
 #[test]
